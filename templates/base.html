@@ -16,7 +16,7 @@
     var role = "{{ session.get('role', 'staff') }}";
     var limits = { admin: 15, manager: 30, staff: 30, customer: 60 };
     var idleMinutes = limits[role] || 30;
-    var warnSeconds = 120; // 2 minutes before timeout
+    var warnSeconds = 120;
     var totalMs = idleMinutes * 60 * 1000;
     var warnMs = (idleMinutes * 60 - warnSeconds) * 1000;
 
@@ -72,9 +72,7 @@
         </div>
         
         <nav>
-            <!-- ✅ STAFF ONLY - Hide from customers -->
             {% if session.role != 'customer' %}
-                <!-- Core Operations -->
                 <a href="{{ url_for('dashboard') }}" style="color:#ffe500;">Dashboard</a>
                 <a href="{{ url_for('start_rental') }}" style="color:#ffe500;">Start Rental</a>
                 <a href="{{ url_for('customers') }}" style="color:#ffe500;">Customers</a>
@@ -88,7 +86,6 @@
                 <a href="{{ url_for('appointments') }}" style="color:#ffe500;">📅 Appointments</a>
                 <a href="{{ url_for('road_safety') }}" style="color:#ffe500;">🛣️ Road Safety</a>
                 
-                <!-- Reports & Analytics (Manager+) -->
                 {% if session.role == 'admin' or session.role == 'manager' %}
                 <a href="{{ url_for('analytics_dashboard') }}" style="color:#ffe500;">📊 Analytics</a>
                 <a href="{{ url_for('revenue_report') }}" style="color:#ffe500;">📃 Reports</a>
@@ -109,7 +106,6 @@
                 {% endif %}
                 {% endif %}
                 
-                <!-- Admin Only -->
                 {% if session.role == 'admin' %}
                 <a href="{{ url_for('page_access_control') }}" style="color:#00ff80; font-weight:bold; border: 1px solid #ffd700; padding: 4px 8px; border-radius: 4px;">🔒 Page Access</a>
                 
@@ -138,7 +134,6 @@
                 {% endif %}
             {% endif %}
             
-            <!-- ✅ CUSTOMER ONLY -->
             {% if session.role == 'customer' %}
                 <a href="{{ url_for('customer_portal') }}" style="color:#ffe500;font-weight:bold;">👤 My Account</a>
                 <a href="{{ url_for('my_support') }}" style="color:#ffe500;">🎧 Support</a>
@@ -146,17 +141,14 @@
                 <a href="{{ url_for('road_safety') }}" style="color:#ffe500;">🛣️ Road Safety</a>
             {% endif %}
             
-            <!-- ✅ EVERYONE (Staff and Customers) -->
             <a href="{{ url_for('customer_stations') }}" style="color:#ffe500;">📍 Pickup Points</a>
             <a href="{{ url_for('bike_parts') }}" style="color:#ffe500;">🚲 Learn Parts</a>          
             <a href="{{ url_for('profile') }}" style="color:#ffe500;">👤 Profile</a>
             <a href="{{ url_for('logout') }}" style="color:#ffe500;">🔒 Logout</a>
             <a href="{{ url_for('my_warnings') }}" style="color:#ffe500;">⚠️ My Warnings</a>
             <a href="{{ url_for('my_awards') }}" style="color:#ffe500;">🏆 My Awards</a>
-            
         </nav>        
 
-        <!-- User Info -->
         <div style="color:#aaa;font-size:12px;margin-left:15px;">
             {{ session.full_name or session.username }} 
             <span style="color:#ffe500;">({{ session.role }})</span>
@@ -179,7 +171,6 @@
     </footer>
 
 <script>
-// Toggle visibility of the recorder in the announcements list
 function toggleRecorder(id) {
     const el = document.getElementById('recorder-' + id);
     el.style.display = (el.style.display === 'none') ? 'block' : 'none';
@@ -248,7 +239,6 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    // Attach to ALL record buttons on the page dynamically
     document.querySelectorAll('.record-btn').forEach(btn => {
         btn.addEventListener('mousedown', startRecording);
         btn.addEventListener('mouseup', stopRecording);
@@ -272,12 +262,30 @@ document.addEventListener('DOMContentLoaded', function() {
 
 <script>
 (function () {
-    const INTERVAL = 20000;            // poll every 20s
+    const INTERVAL = 20000;
     let lastStats = null;
     let lastStationHash = null;
     let timer = null;
 
-    // ---- helpers ----
+    // ✅ AUDIO DURATION FIX — MediaRecorder webm has no duration header
+    function fixAudioDuration(audio) {
+        if (!audio) return;
+        audio.addEventListener('loadedmetadata', function () {
+            if (!isFinite(audio.duration)) {
+                var old = audio.currentTime;
+                audio.currentTime = 1e101;
+                audio.addEventListener('timeupdate', function tu() {
+                    audio.removeEventListener('timeupdate', tu);
+                    audio.currentTime = old;
+                });
+            }
+        });
+        audio.load();
+    }
+    function fixAllAudio(scope) {
+        (scope || document).querySelectorAll('audio').forEach(fixAudioDuration);
+    }
+
     function setText(key, val) {
         document.querySelectorAll(`[data-live="${key}"]`).forEach(el => {
             if (el.textContent.trim() !== String(val)) el.textContent = val;
@@ -315,6 +323,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     if (fresh && current) {
                         if (current.innerHTML.trim() !== fresh.innerHTML.trim()) {
                             current.innerHTML = fresh.innerHTML;
+                            // ✅ Force newly injected audio players to load metadata
+                            current.querySelectorAll('audio').forEach(a => a.load());
                         }
                     }
                 });
@@ -322,20 +332,13 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-
-current.innerHTML = fresh.innerHTML;
-// ✅ Injected audio doesn't auto-load metadata — force it
-current.querySelectorAll('audio').forEach(a => a.load());
-
-
-    // ---- 2. Patch Active Rentals (The Fix!) ----
+    // ---- 2. Patch Active Rentals ----
     async function refreshRentals() {
         const container = document.querySelector('[data-live-feed="rentals"]');
         if (container) {
             try {
                 const res = await fetch('/api/live-rentals');
                 const html = await res.text();
-                // Only swap if content actually changed to prevent flickering
                 if (container.innerHTML.trim() !== html.trim()) {
                     container.innerHTML = html;
                 }
@@ -350,7 +353,6 @@ current.querySelectorAll('audio').forEach(a => a.load());
             const res = await fetch('/api/live-stats');
             const s = await res.json();
 
-            // Patch counters
             setText('pending_regs', s.pending_regs);
             setText('unread_announcements', s.unread_announcements);
             setText('active_rentals', s.active_rentals);
@@ -359,7 +361,6 @@ current.querySelectorAll('audio').forEach(a => a.load());
             setBadge('pending_regs', s.pending_regs);
             setBadge('open_support', s.open_support);
 
-            // Toast on *new* events only
             if (lastStats) {
                 if (s.pending_regs > lastStats.pending_regs) toast('📝 New online registration pending');
                 if (s.unread_announcements > lastStats.unread_announcements) toast('📢 New announcement');
@@ -374,7 +375,6 @@ current.querySelectorAll('audio').forEach(a => a.load());
             lastStationHash = s.station_hash;
             markSynced();
             
-            // Run both updates
             await refreshComms();
             await refreshRentals();
 
@@ -392,32 +392,13 @@ current.querySelectorAll('audio').forEach(a => a.load());
     });
 
     start();
+
+    // ✅ Run audio duration fix on initial page load (server-rendered players)
+    document.addEventListener('DOMContentLoaded', function () {
+        fixAllAudio(document);
+    });
 })();
 </script>
-
-
-// ✅ Force MediaRecorder webm (which has no duration) to resolve its length
-function fixAudioDuration(audio) {
-    if (!audio) return;
-    audio.addEventListener('loadedmetadata', function () {
-        if (!isFinite(audio.duration)) {
-            var old = audio.currentTime;
-            audio.currentTime = 1e101;            // seek past end → triggers duration calc
-            audio.addEventListener('timeupdate', function tu() {
-                audio.removeEventListener('timeupdate', tu);
-                audio.currentTime = old;          // snap back to where it was
-            });
-        }
-    });
-    audio.load();
-}
-function fixAllAudio(scope) {
-    (scope || document).querySelectorAll('audio').forEach(fixAudioDuration);
-}
-
-// Run on first render (server-side notes like the 12:03 one)
-document.addEventListener('DOMContentLoaded', function () { fixAllAudio(document); });
-
 {% endif %}
 
 </body>

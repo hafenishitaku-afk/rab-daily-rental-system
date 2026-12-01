@@ -17,7 +17,6 @@
 </div>
 {% endif %}
 
-
 {% if pending_online_regs > 0 %}
 <div class="card" style="background:#fff8e1; border-left:5px solid #ffd700; margin-bottom:20px;">
     <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -30,7 +29,7 @@
 </div>
 {% endif %}
 
-<!-- ✅ STATION STATUS BOARD — uses the app's native .card + .badge look -->
+<!-- ✅ STATION STATUS BOARD -->
 <div class="card" style="padding:16px 18px; margin-bottom:16px;">
     <h3 style="margin:0 0 14px 0; font-size:1.05rem; color:#0d1f46;">📍 Station Status Board</h3>
     <div style="display:flex; flex-wrap:wrap; gap:10px;">
@@ -49,7 +48,7 @@
     </div>
 </div>
 
-<!-- ✅ LIVE BANNER — class-driven, matches the board palette -->
+<!-- ✅ LIVE BANNER -->
 <div id="stationStatusBanner" class="status-banner">
     <div style="display:flex; align-items:center; gap:12px;">
         <span id="bannerIcon" style="font-size:24px;">⚠️</span>
@@ -89,8 +88,7 @@
     {% endif %}
 </div>
 
-
-<!-- ✅ GENERAL LIVE VOICE BROADCAST (Dashboard) -->
+<!-- ✅ GENERAL LIVE VOICE BROADCAST -->
 <div class="card" style="background:#f8f9fa; border-left: 4px solid #0d1f46; margin-bottom:20px;">
     <h3>🎙️ Record a General Live Update</h3>
     <p style="color:#667085; font-size:13px;">Leave a quick voice note for all staff — it appears here and on Start Rental instantly.</p>
@@ -111,13 +109,11 @@
             <div style="flex:1;">
                 <div style="font-size:12px; font-weight:bold; color:#0d1f46;">{{ v.full_name }} <span style="color:#667085; font-weight:normal;">({{ v.created_at }})</span></div>
 
-                    {% if v.file_path.startswith('http') %}
-                        <audio controls preload="auto" src="{{ v.file_path }}" style="width:100%; height:35px; margin-top:5px;"></audio>
-                    {% else %}
-                        <audio controls preload="auto" src="{{ url_for('static', filename=v.file_path) }}" style="width:100%; height:35px; margin-top:5px;"></audio>
-                    {% endif %}
-
-
+                {% if v.file_path.startswith('http') %}
+                    <audio controls preload="auto" src="{{ v.file_path }}" style="width:100%; height:35px; margin-top:5px;"></audio>
+                {% else %}
+                    <audio controls preload="auto" src="{{ url_for('static', filename=v.file_path) }}" style="width:100%; height:35px; margin-top:5px;"></audio>
+                {% endif %}
             </div>
 
             {% if session.role == 'admin' %}
@@ -132,7 +128,6 @@
     </div>
     {% endif %}
 </div>
-
 
 <!-- ✅ CUSTOMER SUPPORT FEED -->
 <div class="card" style="background:#f8f9fa; border-left:4px solid #17a2b8; margin-bottom:20px;">
@@ -155,9 +150,9 @@
                 <span style="color:#667085; font-weight:normal;">({{ s.created_at }})</span>
             </div>
             {% if s.file_path.startswith('http') %}
-                <audio controls src="{{ s.file_path }}" style="width:100%; height:35px; margin-top:5px;"></audio>
+                <audio controls preload="auto" src="{{ s.file_path }}" style="width:100%; height:35px; margin-top:5px;"></audio>
             {% else %}
-                <audio controls src="{{ url_for('static', filename=s.file_path) }}" style="width:100%; height:35px; margin-top:5px;"></audio>
+                <audio controls preload="auto" src="{{ url_for('static', filename=s.file_path) }}" style="width:100%; height:35px; margin-top:5px;"></audio>
             {% endif %}
         </div>
         {% if session.role == 'admin' %}
@@ -175,7 +170,6 @@
 
     <a href="{{ url_for('support') }}" class="btn yellow" style="margin-top:12px; width:100%;">💬 Open Support Threads</a>
 </div>
-
 
 <div class="grid">
     <div class="metric">
@@ -199,7 +193,6 @@
         <div class="label">Pending Verifications</div>
         <div class="value">{{ pending_verification }}</div>
     </div>
-
 </div>
 
 {% if session.role == 'admin' and pending_privacy and pending_privacy > 0 %}
@@ -217,7 +210,6 @@
     </div>
 </div>
 {% endif %}
-
 
 <div class="card" style="background:#f8f9fa;">
     <h3 style="margin-top:0;">🗑️ Data Retention Policy</h3>
@@ -250,7 +242,6 @@
                     <th>Actions</th>
                 </tr>
             </thead>
-            <!-- ✅ THIS TBODY TAG IS REQUIRED FOR LIVE UPDATES -->
             <tbody data-live-feed="rentals">
                 {% for rental in rentals %}
                 <tr>
@@ -265,7 +256,6 @@
                     </td>
                     <td>{{ rental.start_time }}</td>
                     
-                    <!-- ✅ Duration turns red if paused -->
                     <td>
                         {% if rental.is_paused %}
                             <b style="color:#dc3545;">⏸️ {{ rental.duration }}</b>
@@ -276,13 +266,10 @@
                     
                     <td>
                         <div style="display:flex; gap:5px; flex-wrap:wrap;">
-                            <!-- End Rental Button -->
                             <a class="btn small" href="{{ url_for('end_rental', rental_id=rental.id) }}" style="background:#dc3545; color:#fff;">End</a>
                             
-                            <!-- Agreement Button -->
                             <a class="btn small" href="{{ url_for('rental_agreement_pdf', rental_id=rental.id) }}" target="_blank">📄 Agreement</a>
                             
-                            <!-- Pause/Resume Button -->
                             <form method="post" action="{{ url_for('toggle_rental_pause', rental_id=rental.id) }}" style="display:inline;">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 {% if rental.is_paused %}
@@ -292,7 +279,6 @@
                                 {% endif %}
                             </form>
 
-                            <!-- Cancel Button (Admin/Manager only) -->
                             {% if session.role == 'admin' or session.role == 'manager' %}
                             <button class="btn small" style="background:#6c757d; color:#fff;"
                                     onclick="openCancelModal({{ rental.id }}, '{{ rental.full_name|e }}', '{{ rental.bike_code|e }}')">
@@ -390,7 +376,6 @@ function closeCancelModal() {
     document.getElementById('cancelModal').style.display = 'none';
     document.getElementById('cancelForm').reset();
 }
-// Close when clicking outside the box
 document.getElementById('cancelModal').addEventListener('click', function(e) {
     if (e.target === this) closeCancelModal();
 });
@@ -454,10 +439,8 @@ document.getElementById('cancelModal').addEventListener('click', function(e) {
 
     if (dropSel) dropSel.addEventListener('change', update);
     if (pickSel) pickSel.addEventListener('change', update);
-    update();   // ✅ show the pre-selected pickup station immediately on load
+    update();
 })();
 </script>
-
-
 
 {% endblock %}
