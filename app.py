@@ -12086,66 +12086,66 @@ def view_announcement(announcement_id):
         voice_notes=voice_notes  # ✅ Pass voice notes to the template
     )
 
-
 @app.route("/voice-notes/general", methods=["POST"])
 @login_required
+@staff_required
 def upload_general_voice_note():
-    """Handle general voice note uploads (Cloudinary for production, local for dev)."""
+    """Record a general live voice note (Cloudinary in prod, local in dev)."""
     import os
     from werkzeug.utils import secure_filename
-    
+
     audio_file = request.files.get("audio_data")
-    
+
     if not audio_file or not audio_file.filename:
-        flash("No audio file selected.", "danger")
+        flash("No audio file received.", "danger")
         return redirect(url_for("dashboard"))
+
+    # ✅ Size guard (max 5 MB)
+    audio_file.seek(0, os.SEEK_END)
+    if audio_file.tell() > 5 * 1024 * 1024:
+        audio_file.seek(0)
+        flash("Voice note too large (max 5 MB).", "danger")
+        return redirect(url_for("dashboard"))
+    audio_file.seek(0)
+
+    cloud_name = os.environ.get("CLOUDINARY_CLOUD_NAME")
+    api_key    = os.environ.get("CLOUDINARY_API_KEY")
+    api_secret = os.environ.get("CLOUDINARY_API_SECRET")
 
     file_path = None
 
-    # ✅ CHECK FOR CLOUDINARY (Production)
-    cloud_name = os.environ.get("CLOUDINARY_CLOUD_NAME")
-    api_key = os.environ.get("CLOUDINARY_API_KEY")
-    api_secret = os.environ.get("CLOUDINARY_API_SECRET")
-
     if cloud_name and api_key and api_secret:
         try:
-            import cloudinary
-            import cloudinary.uploader
-            
-            # Configure Cloudinary on the fly
+            import cloudinary, cloudinary.uploader
             cloudinary.config(
                 cloud_name=cloud_name,
                 api_key=api_key,
                 api_secret=api_secret,
                 secure=True
             )
-            
-            # Upload to Cloudinary
+
             result = cloudinary.uploader.upload(
                 audio_file,
-                resource_type="video", # Cloudinary treats audio as 'video' type
-                folder="rab_voice_notes",
-                format="webm"
+                resource_type="video",   # ✅ AUDIO = video type (NOT image!)
+                format="webm",           # ✅ Force webm so it's never transcoded to jpg
+                folder="rab_voice_notes"
             )
-            file_path = result["secure_url"] # This is the https://... URL
-            print(f"✅ Voice note uploaded to Cloudinary: {file_path}")
-            
+            file_path = result["secure_url"]   # now /video/upload/....webm
+            print(f"✅ Voice note → Cloudinary: {file_path}")
+
         except Exception as e:
-            print(f"❌ Cloudinary upload failed: {e}")
-            flash(f"Cloudinary error: {e}", "danger")
+            print(f"❌ Cloudinary audio upload failed: {e}")
+            flash(f"Audio upload failed: {e}", "danger")
             return redirect(url_for("dashboard"))
     else:
-        # ✅ LOCAL FALLBACK (Development only)
+        # Dev fallback — must live under static/ so Flask can serve it
         filename = f"voice_{secure_filename(audio_file.filename)}"
-        # MUST save to 'static' folder for Flask to serve it
         upload_dir = os.path.join(os.getcwd(), "static", "uploads", "voice_notes")
         os.makedirs(upload_dir, exist_ok=True)
-        full_path = os.path.join(upload_dir, filename)
-        audio_file.save(full_path)
+        audio_file.save(os.path.join(upload_dir, filename))
         file_path = f"uploads/voice_notes/{filename}"
-        print(f"⚠️ Saved locally (will be deleted on next Render deploy): {file_path}")
+        print(f"⚠️ Saved locally (dev only): {file_path}")
 
-    # ✅ SAVE TO DATABASE
     conn = db()
     c = conn.cursor()
     execute_query(c, """
@@ -12155,7 +12155,7 @@ def upload_general_voice_note():
     conn.commit()
     conn.close()
 
-    flash("✅ Voice note recorded successfully!", "success")
+    flash("✅ Voice note recorded!", "success")
     return redirect(url_for("dashboard"))
 
 
