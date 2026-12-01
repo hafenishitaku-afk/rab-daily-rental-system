@@ -322,6 +322,12 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
+
+current.innerHTML = fresh.innerHTML;
+// ✅ Injected audio doesn't auto-load metadata — force it
+current.querySelectorAll('audio').forEach(a => a.load());
+
+
     // ---- 2. Patch Active Rentals (The Fix!) ----
     async function refreshRentals() {
         const container = document.querySelector('[data-live-feed="rentals"]');
