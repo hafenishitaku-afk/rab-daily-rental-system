@@ -551,6 +551,7 @@ Talisman(
         "style-src": "'self' 'unsafe-inline'",
         "font-src": "'self'",
         "img-src": "'self' data: https://res.cloudinary.com",
+        'media-src': "'self' https://res.cloudinary.com",
         "connect-src": "'self'",
         "frame-ancestors": "'none'",
         "object-src": "'none'",
