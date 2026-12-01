@@ -394,6 +394,30 @@ current.querySelectorAll('audio').forEach(a => a.load());
     start();
 })();
 </script>
+
+
+// ✅ Force MediaRecorder webm (which has no duration) to resolve its length
+function fixAudioDuration(audio) {
+    if (!audio) return;
+    audio.addEventListener('loadedmetadata', function () {
+        if (!isFinite(audio.duration)) {
+            var old = audio.currentTime;
+            audio.currentTime = 1e101;            // seek past end → triggers duration calc
+            audio.addEventListener('timeupdate', function tu() {
+                audio.removeEventListener('timeupdate', tu);
+                audio.currentTime = old;          // snap back to where it was
+            });
+        }
+    });
+    audio.load();
+}
+function fixAllAudio(scope) {
+    (scope || document).querySelectorAll('audio').forEach(fixAudioDuration);
+}
+
+// Run on first render (server-side notes like the 12:03 one)
+document.addEventListener('DOMContentLoaded', function () { fixAllAudio(document); });
+
 {% endif %}
 
 </body>
