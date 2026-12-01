@@ -12090,43 +12090,115 @@ def view_announcement(announcement_id):
 @app.route("/voice-notes/general", methods=["POST"])
 @login_required
 def upload_general_voice_note():
-    """Handle voice notes recorded from the Start Rental page (General Broadcasts)."""
-    audio_data = request.files.get("audio_data")
-    if audio_data:
-        uploaded = False
-        db_path = None
-        cloud_name = os.environ.get("CLOUDINARY_CLOUD_NAME")
+    """Handle general voice note uploads (Cloudinary for production, local for dev)."""
+    import os
+    from werkzeug.utils import secure_filename
+    
+    audio_file = request.files.get("audio_data")
+    
+    if not audio_file or not audio_file.filename:
+        flash("No audio file selected.", "danger")
+        return redirect(url_for("dashboard"))
+
+    file_path = None
+
+    # ✅ CHECK FOR CLOUDINARY (Production)
+    cloud_name = os.environ.get("CLOUDINARY_CLOUD_NAME")
+    api_key = os.environ.get("CLOUDINARY_API_KEY")
+    api_secret = os.environ.get("CLOUDINARY_API_SECRET")
+
+    if cloud_name and api_key and api_secret:
+        try:
+            import cloudinary
+            import cloudinary.uploader
+            
+            # Configure Cloudinary on the fly
+            cloudinary.config(
+                cloud_name=cloud_name,
+                api_key=api_key,
+                api_secret=api_secret,
+                secure=True
+            )
+            
+            # Upload to Cloudinary
+            result = cloudinary.uploader.upload(
+                audio_file,
+                resource_type="video", # Cloudinary treats audio as 'video' type
+                folder="rab_voice_notes",
+                format="webm"
+            )
+            file_path = result["secure_url"] # This is the https://... URL
+            print(f"✅ Voice note uploaded to Cloudinary: {file_path}")
+            
+        except Exception as e:
+            print(f"❌ Cloudinary upload failed: {e}")
+            flash(f"Cloudinary error: {e}", "danger")
+            return redirect(url_for("dashboard"))
+    else:
+        # ✅ LOCAL FALLBACK (Development only)
+        filename = f"voice_{secure_filename(audio_file.filename)}"
+        # MUST save to 'static' folder for Flask to serve it
+        upload_dir = os.path.join(os.getcwd(), "static", "uploads", "voice_notes")
+        os.makedirs(upload_dir, exist_ok=True)
+        full_path = os.path.join(upload_dir, filename)
+        audio_file.save(full_path)
+        file_path = f"uploads/voice_notes/{filename}"
+        print(f"⚠️ Saved locally (will be deleted on next Render deploy): {file_path}")
+
+    # ✅ SAVE TO DATABASE
+    conn = db()
+    c = conn.cursor()
+    execute_query(c, """
+        INSERT INTO announcement_voice_notes (user_id, file_path, created_at)
+        VALUES (?, ?, CURRENT_TIMESTAMP)
+    """, (session["user_id"], file_path))
+    conn.commit()
+    conn.close()
+
+    flash("✅ Voice note recorded successfully!", "success")
+    return redirect(url_for("dashboard"))
+
+
+# @app.route("/voice-notes/general", methods=["POST"])
+# @login_required
+# def upload_general_voice_note():
+#     """Handle voice notes recorded from the Start Rental page (General Broadcasts)."""
+#     audio_data = request.files.get("audio_data")
+#     if audio_data:
+#         uploaded = False
+#         db_path = None
+#         cloud_name = os.environ.get("CLOUDINARY_CLOUD_NAME")
         
-        if cloud_name:
-            try:
-                import cloudinary.uploader
-                result = cloudinary.uploader.upload(audio_data, resource_type="video")
-                db_path = result["secure_url"]
-                uploaded = True
-            except Exception as e:
-                print(f"❌ Cloudinary voice upload failed: {e}")
+#         if cloud_name:
+#             try:
+#                 import cloudinary.uploader
+#                 result = cloudinary.uploader.upload(audio_data, resource_type="video")
+#                 db_path = result["secure_url"]
+#                 uploaded = True
+#             except Exception as e:
+#                 print(f"❌ Cloudinary voice upload failed: {e}")
                 
-        if not uploaded:
-            import uuid
-            filename = f"general_voice_{uuid.uuid4().hex}.webm"
-            filepath = os.path.join(BASE, 'static', 'audio', filename)
-            os.makedirs(os.path.dirname(filepath), exist_ok=True)
-            audio_data.save(filepath)
-            db_path = f"audio/{filename}"
+#         if not uploaded:
+#             import uuid
+#             filename = f"general_voice_{uuid.uuid4().hex}.webm"
+#             filepath = os.path.join(BASE, 'static', 'audio', filename)
+#             os.makedirs(os.path.dirname(filepath), exist_ok=True)
+#             audio_data.save(filepath)
+#             db_path = f"audio/{filename}"
 
-        conn = db()
-        c = conn.cursor()
-        # announcement_id is NULL for general broadcasts
-        execute_query(c, """
-            INSERT INTO announcement_voice_notes (announcement_id, user_id, file_path)
-            VALUES (NULL, ?, ?)
-        """, (session["user_id"], db_path))
-        conn.commit()
-        conn.close()        
-        flash("General voice update posted!", "success")
+#         conn = db()
+#         c = conn.cursor()
+#         # announcement_id is NULL for general broadcasts
+#         execute_query(c, """
+#             INSERT INTO announcement_voice_notes (announcement_id, user_id, file_path)
+#             VALUES (NULL, ?, ?)
+#         """, (session["user_id"], db_path))
+#         conn.commit()
+#         conn.close()        
+#         flash("General voice update posted!", "success")
 
-    # ✅ Redirect back to the page that submitted the form (dashboard OR start_rental)
-    return redirect(request.referrer or url_for("dashboard"))
+#     # ✅ Redirect back to the page that submitted the form (dashboard OR start_rental)
+#     return redirect(request.referrer or url_for("dashboard"))
 
 
 @app.route("/support/<int:msg_id>/delete", methods=["POST"])
