@@ -228,22 +228,92 @@ def has_page_permission(page_key, user_id=None):
     return bool(row and row.get("can_view", False))
 
 
-def save_voice_file(audio_data, prefix):
-    """Upload audio to Cloudinary, fallback to local. Returns the DB path."""
+# def save_voice_file(audio_data, prefix):
+#     """Upload audio to Cloudinary, fallback to local. Returns the DB path."""
+#     cloud_name = os.environ.get("CLOUDINARY_CLOUD_NAME")
+#     if cloud_name:
+#         try:
+#             import cloudinary.uploader
+#             res = cloudinary.uploader.upload(audio_data, resource_type="video")
+#             return res["secure_url"]
+#         except Exception as e:
+#             print(f"❌ Cloudinary voice failed: {e}")
+#     import uuid
+#     filename = f"{prefix}_{uuid.uuid4().hex}.webm"
+#     folder = os.path.join(BASE, 'static', 'audio')
+#     os.makedirs(folder, exist_ok=True)
+#     audio_data.save(os.path.join(folder, filename))
+#     return f"audio/{filename}"
+
+
+def save_voice_file(audio_file, folder="voice_notes"):
+    """
+    Save voice audio. Uses Cloudinary in production, local fallback in dev.
+    Returns (success: bool, file_path: str, error: str)
+    """
+    import os
+    from werkzeug.utils import secure_filename
+    
+    if not audio_file or not audio_file.filename:
+        return False, None, "No file provided"
+    
+    # ✅ Check file size (max 5MB for voice notes)
+    audio_file.seek(0, os.SEEK_END)
+    file_size = audio_file.tell()
+    audio_file.seek(0)
+    
+    if file_size > 5 * 1024 * 1024:
+        return False, None, f"File too large ({file_size / 1024 / 1024:.1f}MB). Max 5MB."
+    
+    # ✅ PRODUCTION: Use Cloudinary
     cloud_name = os.environ.get("CLOUDINARY_CLOUD_NAME")
-    if cloud_name:
+    api_key = os.environ.get("CLOUDINARY_API_KEY")
+    api_secret = os.environ.get("CLOUDINARY_API_SECRET")
+    
+    if cloud_name and api_key and api_secret:
         try:
+            import cloudinary
             import cloudinary.uploader
-            res = cloudinary.uploader.upload(audio_data, resource_type="video")
-            return res["secure_url"]
+            
+            cloudinary.config(
+                cloud_name=cloud_name,
+                api_key=api_key,
+                api_secret=api_secret,
+                secure=True
+            )
+            
+            # Upload to Cloudinary with folder structure
+            result = cloudinary.uploader.upload(
+                audio_file,
+                resource_type="video",  # Cloudinary treats audio as video type
+                folder=f"rab/{folder}",
+                format="webm",
+                chunk_size=6000000  # 6MB chunks for large files
+            )
+            
+            file_path = result["secure_url"]
+            print(f"✅ Uploaded to Cloudinary: {file_path}")
+            return True, file_path, None
+            
         except Exception as e:
-            print(f"❌ Cloudinary voice failed: {e}")
-    import uuid
-    filename = f"{prefix}_{uuid.uuid4().hex}.webm"
-    folder = os.path.join(BASE, 'static', 'audio')
-    os.makedirs(folder, exist_ok=True)
-    audio_data.save(os.path.join(folder, filename))
-    return f"audio/{filename}"
+            print(f"❌ Cloudinary upload failed: {e}")
+            return False, None, str(e)
+    
+    # ✅ DEVELOPMENT: Save locally
+    else:
+        try:
+            filename = f"{folder}_{secure_filename(audio_file.filename)}"
+            upload_dir = os.path.join(os.getcwd(), "static", "uploads", folder)
+            os.makedirs(upload_dir, exist_ok=True)
+            full_path = os.path.join(upload_dir, filename)
+            audio_file.save(full_path)
+            file_path = f"uploads/{folder}/{filename}"
+            print(f"✅ Saved locally: {file_path}")
+            return True, file_path, None
+        except Exception as e:
+            print(f"❌ Local save failed: {e}")
+            return False, None, str(e)
+
 
 
 def page_required(page_key):
@@ -3861,6 +3931,33 @@ def users():
 # =============================================
 # WORKERS (HR)
 # =============================================
+
+
+@app.route("/announcements/voice-note", methods=["POST"])
+@login_required
+def add_voice_note():
+    audio_file = request.files.get("audio_file")
+    
+    success, file_path, error = save_voice_file(audio_file, folder="announcements")
+    
+    
+    if not success:
+        flash(f"Voice note failed: {error}", "danger")
+        return redirect(request.referrer or url_for("dashboard"))
+    
+    conn = db()
+    c = conn.cursor()
+    execute_query(c, """
+        INSERT INTO announcement_voice_notes (user_id, file_path, created_at)
+        VALUES (?, ?, CURRENT_TIMESTAMP)
+    """, (session["user_id"], file_path))
+    conn.commit()
+    conn.close()
+    
+    flash("✅ Voice note recorded!", "success")
+    return redirect(url_for("dashboard"))
+
+
 
 
 @app.route("/suggestions", methods=["GET", "POST"])
