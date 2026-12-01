@@ -14054,7 +14054,111 @@ def export_rentals_csv():
     return response
 
 
+@app.route("/customers/<int:customer_id>/export.zip")
+@login_required
+@admin_required
+def admin_export_customer(customer_id):
+    """Admin action: Download a complete ZIP of a specific customer's data."""
+    import zipfile
+    from io import BytesIO
+    import os
+    import json
+    from datetime import datetime
 
+    # Find the customer
+    conn = db()
+    c = conn.cursor()
+    customer = execute_query(c, "SELECT * FROM customers WHERE id = ?", (customer_id,)).fetchone()
+    conn.close()
+
+    if not customer:
+        flash("Customer not found.", "danger")
+        return redirect(url_for("customers"))
+
+    # Gather all data using the existing helper function
+    data = _gather_customer_data(customer_id)
+    if not data:
+        flash("Could not gather customer data.", "danger")
+        return redirect(url_for("customers"))
+
+    # Build the ZIP
+    zip_buffer = BytesIO()
+
+    with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
+        # 1. Add a README
+        readme = (
+            f"RAB RENT A BIKE — CUSTOMER DATA EXPORT\n"
+            f"======================================\n\n"
+            f"Customer: {customer.get('full_name')}\n"
+            f"Customer ID: {customer_id}\n"
+            f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M')}\n\n"
+            f"This archive contains the full profile, rental history, and ID documents for this customer.\n"
+        )
+        zf.writestr("README.txt", readme)
+
+        # 2. Add the JSON data
+        json_data = {
+            "export_generated": datetime.now().isoformat(),
+            "customer": {k: v for k, v in dict(customer).items() if k != "signature_data"},
+            "rentals": data["rentals"],
+            "payments": data["payments"],
+            "damage_claims": data["damage_claims"],
+            "documents": [{k: v for k, v in d.items() if k != "file_path"} for d in data["documents"]]
+        }
+        zf.writestr("customer_data.json", json.dumps(json_data, indent=2, default=str))
+
+        # 3. Add the ID Photos
+
+        # 3. Add the ID Photos
+        import urllib.request
+        import urllib.error
+
+        for doc in data["documents"]:
+            file_path = doc.get("file_path") or ""
+            doc_filename = f"document_{doc['id']}_{doc['document_type']}"
+
+            if file_path.startswith("http"):
+                # ✅ Cloudinary URL: Download the image directly into the zip
+                try:
+                    # Fetch the image from Cloudinary
+                    req = urllib.request.Request(file_path)
+                    with urllib.request.urlopen(req) as response:
+                        img_data = response.read()
+                    
+                    # Figure out the file extension from the URL
+                    ext = ".jpg" 
+                    if ".png" in file_path.lower(): ext = ".png"
+                    elif ".pdf" in file_path.lower(): ext = ".pdf"
+                    
+                    zf.writestr(f"documents/{doc_filename}{ext}", img_data)
+                except Exception as e:
+                    zf.writestr(f"documents/{doc_filename}.download_error.txt", f"Failed to download from Cloudinary: {e}\nURL: {file_path}")
+            else:
+                # Local file (If it exists)
+                local_name = os.path.basename(file_path)
+                full_path = os.path.join(PRIVATE_UPLOAD_FOLDER, local_name)
+                if os.path.exists(full_path):
+                    ext = os.path.splitext(local_name)[1]
+                    zf.write(full_path, arcname=f"documents/{doc_filename}{ext}")
+                else:
+                    zf.writestr(f"documents/{doc_filename}.missing.txt", f"File not found on server: {local_name}\n")
+
+    zip_buffer.seek(0)
+
+    log_audit(
+        action="admin_customer_export",
+        entity_type="customer",
+        entity_id=customer_id,
+        details=f"Admin exported customer data for '{customer['full_name']}'"
+    )
+
+    filename = f"customer_export_{customer_id}_{customer.get('full_name', 'unknown').replace(' ', '_')}.zip"
+    return send_file(
+        zip_buffer,
+        as_attachment=True,
+        download_name=filename,
+        mimetype="application/zip"
+    )
 
 @app.route("/export/revenue/csv")
 @login_required

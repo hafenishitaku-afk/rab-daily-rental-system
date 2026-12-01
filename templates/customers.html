@@ -185,7 +185,16 @@
                         </form>
                         {% endif %}
 
-                        <a class="btn small" href="{{ url_for('view_customer', customer_id=c.id) }}" style="background:#17a2b8;color:#fff;">👁️ View</a>                  
+                        <a class="btn small" href="{{ url_for('view_customer', customer_id=c.id) }}" style="background:#17a2b8;color:#fff;">👁️ View</a>  
+                        
+                        <!-- ✅ ADD THIS BUTTON -->
+                        {% if session.role == 'admin' %}
+                        <a class="btn small" href="{{ url_for('admin_export_customer', customer_id=c.id) }}" style="background:#0d1f46; color:#fff; margin-top:5px;" title="Download full ZIP backup">
+                            📥 Export
+                        </a>
+                        {% endif %}                        
+
+
                     </div>
                 </td>
             </tr>

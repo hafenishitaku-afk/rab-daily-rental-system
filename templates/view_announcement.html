@@ -73,12 +73,11 @@
                     </div>
 
 
+
                     {% if v.file_path.startswith('http') %}
-                        <audio controls preload="metadata" type="audio/webm"
-                            src="{{ v.file_path }}" style="width:100%; height:35px; margin-top:5px;"></audio>
+                        <audio controls preload="auto" src="{{ v.file_path }}" style="width:100%; height:35px; margin-top:5px;"></audio>
                     {% else %}
-                        <audio controls preload="metadata" type="audio/webm"
-                            src="{{ url_for('static', filename=v.file_path) }}" style="width:100%; height:35px; margin-top:5px;"></audio>
+                        <audio controls preload="auto" src="{{ url_for('static', filename=v.file_path) }}" style="width:100%; height:35px; margin-top:5px;"></audio>
                     {% endif %}
 
 
