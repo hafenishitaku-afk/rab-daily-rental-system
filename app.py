@@ -7811,7 +7811,6 @@ def admin_run_cleanup():
 
 
 
-
 @app.route("/customers", methods=["GET", "POST"])
 @login_required
 @staff_required
@@ -7858,7 +7857,7 @@ def customers():
         terms_accepted = 1 if request.form.get("terms_accepted") == "on" else 0
         signature_data = request.form.get("signature_data", "").strip()
 
-        # ✅ STRICT 2MB FILE SIZE CHECK (Prevents iPhone photo bloat)
+        # ✅ STRICT 2MB FILE SIZE CHECK
         MAX_FILE_SIZE = 2 * 1024 * 1024 # 2 MB
         
         if id_photo and id_photo.filename:
@@ -7943,7 +7942,7 @@ def customers():
                 flash("Error: User created but ID not found.", "danger")
                 conn.close()
                 return redirect(url_for("customers"))
-        except Exception as e: # Catching general exception to handle both SQLite and Postgres unique violations
+        except Exception as e: 
             conn.rollback()
             flash(f"Username '{username}' already exists.", "danger")
             conn.close()
@@ -7969,10 +7968,6 @@ def customers():
             details=f"Registered customer '{full_name}' (phone: {phone})"
         )
 
-        # ✅ Save documents
-        UPLOAD_FOLDER = os.path.join(BASE, 'static', 'uploads')
-        os.makedirs(UPLOAD_FOLDER, exist_ok=True)
-
         # ✅ Handle ID Photo
         if id_photo and id_photo.filename:
             ok, err, ext = validate_upload(id_photo)
@@ -7996,16 +7991,16 @@ def customers():
                 except Exception as e:
                     print(f"❌ Cloudinary upload failed: {e}")
 
-            # Fallback to private local storage
+            # ✅ Fallback to PRIVATE local storage (not public)
             if not uploaded:
                 try:
                     filename = f"id_{customer_id}_{secure_filename(id_photo.filename)}"
-                    filepath = os.path.join(UPLOAD_FOLDER, filename)
+                    filepath = os.path.join(PRIVATE_UPLOAD_FOLDER, filename)
                     id_photo.save(filepath)
                     execute_query(c, """
                         INSERT INTO customer_documents (customer_id, document_type, file_path)
                         VALUES (?, 'id_copy', ?)
-                    """, (customer_id, f"uploads/{filename}"))
+                    """, (customer_id, f"private_uploads/{filename}"))
                 except Exception as e:
                     print(f"❌ Local save failed: {e}")
                     flash("Error uploading ID document.", "danger")
@@ -8034,15 +8029,16 @@ def customers():
                 except Exception as e:
                     print(f"❌ Cloudinary upload failed: {e}")
 
+            # ✅ Fallback to PRIVATE local storage (not public)
             if not uploaded:
                 try:
                     filename = f"photo_{customer_id}_{secure_filename(customer_photo.filename)}"
-                    filepath = os.path.join(UPLOAD_FOLDER, filename)
+                    filepath = os.path.join(PRIVATE_UPLOAD_FOLDER, filename)
                     customer_photo.save(filepath)
                     execute_query(c, """
                         INSERT INTO customer_documents (customer_id, document_type, file_path)
                         VALUES (?, 'customer_photo', ?)
-                    """, (customer_id, f"uploads/{filename}"))
+                    """, (customer_id, f"private_uploads/{filename}"))
                 except Exception as e:
                     print(f"❌ Local save failed: {e}")
                     flash("Error uploading customer photo.", "danger")
@@ -8076,13 +8072,11 @@ def customers():
     else:
         customers = execute_query(c, "SELECT * FROM customers ORDER BY full_name").fetchall()
 
-
     privacy_mode = session.get("privacy_mode", True)  # ON by default
 
     for c_row in customers:
         c_row["phone_display"] = c_row["phone"] if not privacy_mode else mask_phone(c_row["phone"])
         c_row["id_display"]    = c_row["id_number"] if not privacy_mode else mask_id(c_row["id_number"])
-
 
     conn.close()
 
@@ -8093,7 +8087,6 @@ def customers():
         search=search,
         privacy_mode=privacy_mode
     )
-
 
 @app.route("/customers/<int:customer_id>/reveal", methods=["POST"])
 @login_required
