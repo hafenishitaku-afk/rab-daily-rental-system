@@ -10544,8 +10544,8 @@ def live_rentals():
                 (SELECT name FROM branches WHERE id = r.start_station_id) AS pickup_station,
                 (SELECT name FROM branches WHERE id = r.expected_end_station_id) AS dropoff_station,
                 CONCAT(
-                    GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (CASE WHEN r.is_paused THEN r.paused_since ELSE CURRENT_TIMESTAMP END - r.start_time)) / 3600)), 'h ',
-                    GREATEST(0, FLOOR((EXTRACT(EPOCH FROM (CASE WHEN r.is_paused THEN r.paused_since ELSE CURRENT_TIMESTAMP END - r.start_time)) % 3600) / 60)), 'm'
+                    GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (CASE WHEN r.is_paused::boolean THEN r.paused_since ELSE CURRENT_TIMESTAMP END - r.start_time)) / 3600)), 'h ',
+                    GREATEST(0, FLOOR((EXTRACT(EPOCH FROM (CASE WHEN r.is_paused::boolean THEN r.paused_since ELSE CURRENT_TIMESTAMP END - r.start_time)) % 3600) / 60)), 'm'
                 ) AS duration
             FROM daily_rentals r
             JOIN customers c ON c.id = r.customer_id
@@ -10560,8 +10560,8 @@ def live_rentals():
                 r.id, c.full_name, b.bike_code, r.start_time, r.deposit_paid, r.is_paused,
                 (SELECT name FROM branches WHERE id = r.start_station_id) AS pickup_station,
                 (SELECT name FROM branches WHERE id = r.expected_end_station_id) AS dropoff_station,
-                CAST(MAX(0, (strftime('%s', CASE WHEN r.is_paused THEN r.paused_since ELSE 'now' END) - strftime('%s', r.start_time))) / 3600 AS INTEGER) || 'h ' ||
-                CAST(MAX(0, ((strftime('%s', CASE WHEN r.is_paused THEN r.paused_since ELSE 'now' END) - strftime('%s', r.start_time)) % 3600) / 60) AS INTEGER) || 'm' AS duration
+                CAST(MAX(0, (strftime('%s', CASE WHEN r.is_paused::boolean THEN r.paused_since ELSE 'now' END) - strftime('%s', r.start_time))) / 3600 AS INTEGER) || 'h ' ||
+                CAST(MAX(0, ((strftime('%s', CASE WHEN r.is_paused::boolean THEN r.paused_since ELSE 'now' END) - strftime('%s', r.start_time)) % 3600) / 60) AS INTEGER) || 'm' AS duration
             FROM daily_rentals r
             JOIN customers c ON c.id = r.customer_id
             JOIN bicycles b ON b.id = r.bicycle_id
