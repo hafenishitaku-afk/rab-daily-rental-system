@@ -13964,7 +13964,6 @@ def maintenance_dashboard():
         completed=completed
     )
 
-print(f"2FA hook: path={path}, user={user_id}, verified={session.get('twofa_verified')}, enabled={user.get('twofa_enabled')}")
 
 @app.route("/maintenance/add", methods=["GET", "POST"])
 @login_required
