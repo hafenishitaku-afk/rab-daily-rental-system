@@ -7054,7 +7054,7 @@ def dashboard():
             AND total_cost >= 0
         """)
     
-    # ✅ Get active rentals (Pause-Aware Duration)
+
     if is_postgres:
         rentals = execute_query(c, """
             SELECT 
@@ -7067,8 +7067,8 @@ def dashboard():
                 (SELECT name FROM branches WHERE id = r.start_station_id) AS pickup_station,
                 (SELECT name FROM branches WHERE id = r.expected_end_station_id) AS dropoff_station,
                 CONCAT(
-                    GREATEST(0, FLOOR((EXTRACT(EPOCH FROM (CASE WHEN r.is_paused AND r.paused_since IS NOT NULL THEN r.paused_since ELSE CURRENT_TIMESTAMP END) - r.start_time) - COALESCE(r.paused_seconds, 0)) / 3600)), 'h ',
-                    GREATEST(0, FLOOR(((EXTRACT(EPOCH FROM (CASE WHEN r.is_paused AND r.paused_since IS NOT NULL THEN r.paused_since ELSE CURRENT_TIMESTAMP END) - r.start_time) - COALESCE(r.paused_seconds, 0)) % 3600) / 60)), 'm'
+                    GREATEST(0, FLOOR((EXTRACT(EPOCH FROM (CASE WHEN r.is_paused = 'True' AND r.paused_since IS NOT NULL THEN r.paused_since::timestamp ELSE CURRENT_TIMESTAMP END) - r.start_time) - COALESCE(r.paused_seconds::int, 0)) / 3600)), 'h ',
+                    GREATEST(0, FLOOR(((EXTRACT(EPOCH FROM (CASE WHEN r.is_paused = 'True' AND r.paused_since IS NOT NULL THEN r.paused_since::timestamp ELSE CURRENT_TIMESTAMP END) - r.start_time) - COALESCE(r.paused_seconds::int, 0)) % 3600) / 60)), 'm'
                 ) AS duration
             FROM daily_rentals r
             JOIN customers c ON c.id = r.customer_id
@@ -7077,6 +7077,7 @@ def dashboard():
             GROUP BY r.id, c.full_name, b.bike_code, r.start_time, r.start_station_id, r.expected_end_station_id, r.is_paused, r.paused_since, r.paused_seconds
             ORDER BY r.start_time DESC
         """).fetchall()
+
     else:
         rentals = execute_query(c, """
             SELECT 
