@@ -2403,9 +2403,17 @@ def ensure_schema_columns():
                         ALTER TABLE {table}
                         ADD COLUMN {column} {sqlite_type}
                     """)
+        # except Exception as e:
+        #     # If it already exists, ignore. Otherwise print for debugging.
+        #     print(f"ensure_schema_columns: {table}.{column} → {e}")
+
+
         except Exception as e:
-            # If it already exists, ignore. Otherwise print for debugging.
             print(f"ensure_schema_columns: {table}.{column} → {e}")
+            try:
+                conn.rollback()
+            except Exception:
+                pass
 
 
     # ✅ Manually create missing tables for PostgreSQL

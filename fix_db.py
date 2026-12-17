@@ -12,7 +12,6 @@ load_dotenv()
 DATABASE_URL = os.environ.get("DATABASE_URL")
 
 
-#DATABASE_URL = os.environ.get("DATABASE_URL")
 
 def fix_db():
     print("Connecting to Render Database...")

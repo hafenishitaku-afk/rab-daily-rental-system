@@ -1,9 +1,11 @@
-import psycopg2
 import csv
 import os
+import psycopg2
+from dotenv import load_dotenv
 
-# 👇 PASTE YOUR EXTERNAL DATABASE URL HERE, ENDING WITH /rental_db
-DATABASE_URL = "postgresql://rab_main_db_user:hNYrV6OfYmxNDw5ZvQdNZe4d3d1sGbqy@dpg-dbne3m0u01pc73cgn5rg-a.virginia-postgres.render.com/rental_db"
+# Load your database credentials
+load_dotenv()
+DATABASE_URL = os.environ.get("DATABASE_URL")
 
 # The order matters because of Foreign Keys!
 # (e.g., you can't add a rental if the customer doesn't exist yet)
