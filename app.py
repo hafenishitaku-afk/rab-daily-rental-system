@@ -442,23 +442,69 @@ def backfill_2fa_required():
 
 
 
+# @app.before_request
+# def _enforce_2fa_setup():
+#     """..."""
+#     # ✅ Skip entirely in local development
+#     if not os.environ.get("DATABASE_URL"):
+#         return
+
+#     path = request.path or ""
+#     if path.startswith("/static/") or path.startswith("/2fa/"):
+#         return
+#     if path in ("/login", "/customer-login", "/logout"):
+#         return
+
+#     user_id = session.get("user_id")
+#     if not user_id:
+#         return
+
+#     if session.get("twofa_verified"):
+#         return
+
+#     try:
+#         conn = db()
+#         c = conn.cursor()
+#         user = execute_query(c, """
+#             SELECT id, role, twofa_required, twofa_enabled FROM users WHERE id = ?
+#         """, (user_id,)).fetchone()
+#         conn.close()
+#     except Exception:
+#         return
+
+#     if not user:
+#         return
+
+#     if user_needs_2fa_setup(user):
+#         flash("You must enable two-factor authentication before continuing.", "warning")
+#         return redirect(url_for("twofa_setup"))
+
+#     if user.get("twofa_enabled") and not session.get("twofa_verified"):
+#         return redirect(url_for("twofa_verify"))
+
+
 @app.before_request
 def _enforce_2fa_setup():
-    """..."""
-    # ✅ Skip entirely in local development
+    """Enforce 2FA setup and verification for admin/manager users. Never loops."""
+    # Skip entirely in local dev
     if not os.environ.get("DATABASE_URL"):
         return
 
     path = request.path or ""
+
+    # ✅ Skip ALL static and 2FA routes (covers /2fa/verify, /2fa/setup, /2fa/verify?next=...)
     if path.startswith("/static/") or path.startswith("/2fa/"):
         return
-    if path in ("/login", "/customer-login", "/logout"):
+
+    # ✅ Skip auth routes so login/logout and password reset still work
+    if path in ("/login", "/customer-login", "/logout", "/reset-password"):
         return
 
     user_id = session.get("user_id")
     if not user_id:
         return
 
+    # ✅ If already verified this session, never block again
     if session.get("twofa_verified"):
         return
 
@@ -466,24 +512,30 @@ def _enforce_2fa_setup():
         conn = db()
         c = conn.cursor()
         user = execute_query(c, """
-            SELECT id, role, twofa_required, twofa_enabled FROM users WHERE id = ?
+            SELECT id, role, twofa_required, twofa_enabled
+            FROM users WHERE id = ?
         """, (user_id,)).fetchone()
         conn.close()
-    except Exception:
+    except Exception as e:
+        print(f"2FA hook DB error: {e}")
         return
 
     if not user:
         return
 
-    if user_needs_2fa_setup(user):
-        flash("You must enable two-factor authentication before continuing.", "warning")
+    # ✅ If the user hasn't been told they need 2FA, just skip
+    needs_setup = user.get("twofa_required") and not user.get("twofa_enabled")
+    needs_verify = user.get("twofa_enabled") and not session.get("twofa_verified")
+
+    if needs_setup:
+        # Force them to set up
         return redirect(url_for("twofa_setup"))
 
-    if user.get("twofa_enabled") and not session.get("twofa_verified"):
-        return redirect(url_for("twofa_verify"))
-
-
-
+    if needs_verify:
+        # Force them to verify — but only once (avoid loop if verify page fails)
+        if path != "/2fa/verify":
+            return redirect(url_for("twofa_verify"))
+        return
 
 
 # =============================================
@@ -12404,6 +12456,7 @@ def twofa_verify():
                     """, (bc["id"],))
                     conn.commit()
                     session["twofa_verified"] = True
+                    session.modified = True
                     conn.close()
                     log_audit(
                         action="2fa_verified_backup",
@@ -13911,6 +13964,7 @@ def maintenance_dashboard():
         completed=completed
     )
 
+print(f"2FA hook: path={path}, user={user_id}, verified={session.get('twofa_verified')}, enabled={user.get('twofa_enabled')}")
 
 @app.route("/maintenance/add", methods=["GET", "POST"])
 @login_required
