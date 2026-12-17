@@ -179,6 +179,7 @@ if not _secret_key:
         )
 app.secret_key = _secret_key
 
+
 app.jinja_env.filters['local_time'] = to_namibia_time
 
 from werkzeug.middleware.proxy_fix import ProxyFix
