@@ -12345,10 +12345,14 @@ def twofa_setup():
         flash("User not found.", "danger")
         return redirect(url_for("logout"))
 
-    # If already enabled, redirect to verify
-    if user.get("twofa_enabled"):
+
+
+    # Check the SAME flag that twofa_verify checks: user_2fa.enabled
+    _row = execute_query(c, "SELECT enabled FROM user_2fa WHERE user_id = ?", (user_id,)).fetchone()
+    if _row and _row.get("enabled"):
         conn.close()
         return redirect(url_for("twofa_verify"))
+
 
     # Get or create a secret in user_2fa (not yet enabled)
     row = execute_query(c, "SELECT * FROM user_2fa WHERE user_id = ?", (user_id,)).fetchone()
