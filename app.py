@@ -524,6 +524,9 @@ def _enforce_2fa_setup():
     if not user:
         return
 
+    print(f"2FA hook: path={path}, user={user_id}, verified={session.get('twofa_verified')}, enabled={user.get('twofa_enabled')}")
+
+
     # ✅ If the user hasn't been told they need 2FA, just skip
     needs_setup = user.get("twofa_required") and not user.get("twofa_enabled")
     needs_verify = user.get("twofa_enabled") and not session.get("twofa_verified")
@@ -12424,10 +12427,14 @@ def twofa_verify():
     user = execute_query(c, "SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
     row = execute_query(c, "SELECT * FROM user_2fa WHERE user_id = ?", (user_id,)).fetchone()
 
+
+
+
     if not user or not row or not row.get("enabled"):
         conn.close()
-        flash("2FA is not set up for your account.", "warning")
-        return redirect(url_for("dashboard"))
+        flash("2FA is not set up for your account. Please set it up now.", "warning")
+        return redirect(url_for("twofa_setup"))
+
 
     if request.method == "POST":
         code = (request.form.get("code") or "").strip().replace(" ", "").upper()
